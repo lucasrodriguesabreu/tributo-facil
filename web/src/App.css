@@ -1,0 +1,25 @@
+.admin {
+  max-width: 960px;
+  margin: 2rem auto;
+  padding: 0 1rem;
+  font-family: system-ui, sans-serif;
+}
+
+.admin table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+}
+
+.admin th,
+.admin td {
+  text-align: left;
+  padding: 0.5rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.admin button,
+.admin input {
+  margin-right: 0.5rem;
+  padding: 0.4rem 0.8rem;
+}

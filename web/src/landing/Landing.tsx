@@ -169,6 +169,9 @@ export default function Landing() {
             <a href="#como-funciona">Como funciona</a>
             <a href="#faq">Dúvidas</a>
           </nav>
+          <a className="btn btn--outline btn--sm" href="/cliente">
+            Área do cliente
+          </a>
           <a className="btn btn--light btn--sm" href={CONTACT_LINK} target="_blank" rel="noopener noreferrer">
             Fale conosco
           </a>

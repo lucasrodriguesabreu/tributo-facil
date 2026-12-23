@@ -1,11 +1,15 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.tsx'
+import AdminArea from './area/AdminArea.tsx'
+import ClientArea from './area/ClientArea.tsx'
 import Landing from './landing/Landing.tsx'
 
-const isAdmin = window.location.pathname.startsWith('/admin')
+const isArea = (prefix: string) => {
+  const path = window.location.pathname
+  return path === prefix || path.startsWith(`${prefix}/`)
+}
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>{isAdmin ? <App /> : <Landing />}</StrictMode>,
-)
+const page = isArea('/admin') ? <AdminArea /> : isArea('/cliente') ? <ClientArea /> : <Landing />
+
+createRoot(document.getElementById('root')!).render(<StrictMode>{page}</StrictMode>)

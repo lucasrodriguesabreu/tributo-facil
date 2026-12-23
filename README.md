@@ -52,10 +52,12 @@ tributo-facil/
 │   │   ├── middleware/adminAuth.ts  autenticação Bearer da API administrativa
 │   │   ├── modules/
 │   │   │   ├── accounts/            cadastro de clientes e certificados
+│   │   │   ├── auth/ client/ admin/ login, sessões e rotas das áreas cliente e admin
 │   │   │   ├── invoices/            notas: serviço de emissão e rotas
 │   │   │   ├── nfe/                 provedores de emissão (mock e NFS-e Nacional)
 │   │   │   └── whatsapp/            webhook, parser de mensagens e cliente da Meta
 │   │   ├── scripts/add-cert.ts      cadastro de certificado A1 pela linha de comando
+│   │   ├── scripts/create-user.ts   cria usuários das áreas /cliente e /admin
 │   │   └── server.ts
 │   └── .env.example
 ├── web/                      React + Vite + TypeScript (painel de notas)
@@ -82,7 +84,7 @@ npm run api                       # API em http://localhost:3333
 npm run web                       # painel em http://localhost:5173
 ```
 
-O painel pede o token de acesso: use o valor de `ADMIN_API_TOKEN`.
+O painel tem duas áreas com login por e-mail e senha: `/cliente` (área do cliente) e `/admin` (equipe). Crie os usuários depois de migrar (veja [Usuários e login](#usuários-e-login)).
 
 Sem credenciais da Meta, deixe `WHATSAPP_DRY_RUN=true` e `NFE_PROVIDER=mock`. As mensagens que seriam enviadas aparecem no console da API e a nota sai como PDF de teste.
 
@@ -333,15 +335,39 @@ A documentação técnica do governo não pôde ser consultada automaticamente; 
 - Campos específicos do município (Porto Alegre) e os grupos da Reforma Tributária (IBS/CBS), que ainda não são enviados.
 - Se Porto Alegre aceita a emissão nacional para ME e CPF, ou se mantém o sistema municipal para esses perfis.
 
+## Usuários e login
+
+Há dois papéis, cada um com a sua área no site:
+
+| Papel | Área | O que vê |
+| --- | --- | --- |
+| `CLIENT` | `/cliente` | Notas emitidas, faturamento do mês e total, notas em processamento ou com falha, últimas notas e PDF. Só enxerga a empresa (`accounts`) vinculada ao seu usuário |
+| `ADMIN` | `/admin` | Quantidade de clientes (por tipo e ativos), totais de notas e valores, lista de clientes com notas emitidas |
+
+As senhas ficam no banco como hash scrypt e **não** vão no código. Crie ou atualize um usuário (se o e-mail já existir, a senha e o vínculo são substituídos e as sessões abertas são encerradas):
+
+```bash
+# cliente: vincule a uma empresa já cadastrada (--account-id ou --account-document)
+USER_PASSWORD='senha-aqui' npm --prefix api run user:create -- \
+  --role client --email cliente@exemplo.com --name "Nome do Cliente" --account-document 12345678000195
+
+# admin
+USER_PASSWORD='senha-aqui' npm --prefix api run user:create -- \
+  --role admin --email admin@exemplo.com --name "Nome do Admin"
+```
+
+Endpoints: `POST /api/auth/login` (`{ email, password }` devolve `{ token, user }`), `GET /api/auth/me`, `POST /api/auth/logout`, `GET /api/client/summary`, `GET /api/client/invoices`, `GET /api/client/invoices/:id/pdf` e, para admin, `GET /api/admin/summary` e `GET /api/admin/clients`. O token de sessão vai em `Authorization: Bearer` e vale 12 horas. Uma sessão `ADMIN` também é aceita nas rotas `/api/accounts` e `/api/invoices`, além do `ADMIN_API_TOKEN`.
+
 ## Painel web
 
-`web/` é um painel React que lista as notas (número, emitente, tomador, valor, status e data) e abre o PDF das emitidas. O token é guardado só na sessão do navegador. O servidor de desenvolvimento do Vite encaminha `/api` para `http://localhost:3333`.
+`web/` é um app React com a landing page e as áreas `/cliente` e `/admin` (ver [Usuários e login](#usuários-e-login)). A sessão é guardada só na aba do navegador. O servidor de desenvolvimento do Vite encaminha `/api` para `http://localhost:3333`.
 
-O painel ainda não tem telas para clientes; use a [API administrativa](#api-administrativa).
+A área admin ainda não cadastra clientes; use a [API administrativa](#api-administrativa).
 
 ## Segurança
 
-- A API administrativa exige token Bearer, comparado em tempo constante.
+- A API administrativa exige token Bearer (o `ADMIN_API_TOKEN`, comparado em tempo constante, ou uma sessão `ADMIN`).
+- Senhas de usuários usam scrypt com salt; os tokens de sessão são aleatórios e só o hash SHA-256 fica no banco. O login limita 5 falhas por e-mail e IP a cada 15 minutos (em memória) e responde igual para e-mail inexistente ou senha errada.
 - Webhooks da Meta têm a assinatura `X-Hub-Signature-256` validada com o segredo do app. Sem `WHATSAPP_APP_SECRET`, só são aceitos com `WHATSAPP_DRY_RUN=true`.
 - Certificados A1 e senhas ficam cifrados no banco (AES-256-GCM, com `CERT_ENCRYPTION_KEY`) e nunca são devolvidos pela API.
 - `multipleStatements` do MySQL é usado apenas na conexão de migração, não no pool da aplicação.
@@ -361,7 +387,7 @@ Na raiz:
 | `npm run api` | API em modo desenvolvimento (recarrega ao salvar) |
 | `npm run web` | Painel em modo desenvolvimento |
 
-Em `api/` (`npm --prefix api run <script>`): `dev`, `build`, `start`, `typecheck`, `migrate`, `seed` e `cert:add`. Em `web/`: `dev`, `build`, `lint` e `preview`.
+Em `api/` (`npm --prefix api run <script>`): `dev`, `build`, `start`, `typecheck`, `migrate`, `seed`, `user:create` e `cert:add`. Em `web/`: `dev`, `build`, `lint` e `preview`.
 
 ## Problemas comuns
 
@@ -376,7 +402,7 @@ Em `api/` (`npm --prefix api run <script>`): `dev`, `build`, `start`, `typecheck
 ## Pendências e próximos passos
 
 - Validar a emissão em produção restrita e ajustar os itens listados acima.
-- Tela de clientes e login real no painel (hoje há só o token fixo).
+- Cadastro de clientes pela área admin e recuperação de senha.
 - Mensagens de template do WhatsApp para falar com o cliente fora da janela de 24 horas.
 - Webhooks de retorno da Sefin no lugar da consulta periódica, se o volume crescer.
 - Cancelamento de notas e carta de correção.

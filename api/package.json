@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "migrate": "tsx --env-file=.env src/db/migrate.ts",
     "seed": "tsx --env-file=.env src/db/seed.ts",
+    "user:create": "tsx --env-file=.env src/scripts/create-user.ts",
     "cert:add": "tsx --env-file=.env src/scripts/add-cert.ts"
   },
   "dependencies": {

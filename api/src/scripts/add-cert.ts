@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { pool } from "../db/pool.js";
-import { storeCertificate } from "../modules/nfe/certificate.js";
+import { storeCertificate, storePlatformCertificate } from "../modules/fiscal/certificates.js";
 
 function askHidden(question: string) {
   process.stdout.write(question);
@@ -27,19 +27,25 @@ function askHidden(question: string) {
   });
 }
 
-const [accountIdArg, pfxPath] = process.argv.slice(2);
-const accountId = Number(accountIdArg);
-if (!Number.isInteger(accountId) || !pfxPath) {
-  console.error("uso: npm run cert:add -- <accountId> <caminho/do/certificado.pfx>");
+const [target, pfxPath] = process.argv.slice(2);
+const platform = target === "platform";
+const accountId = Number(target);
+if ((!platform && !Number.isInteger(accountId)) || !pfxPath) {
+  console.error("uso: npm run cert:add -- <accountId|platform> <caminho/do/certificado.pfx>");
   process.exit(1);
 }
 
 const pfx = await readFile(pfxPath);
 const password = await askHidden("Senha do certificado: ");
 
-const cert = await storeCertificate(accountId, pfx, password);
-if (!cert.subjectMatchesDocument) {
-  console.warn(`atenção: o titular do certificado não menciona o documento do cliente:\n  ${cert.subject}`);
+if (platform) {
+  const cert = await storePlatformCertificate(pfx, password);
+  console.log(`certificado da plataforma salvo (válido até ${cert.notAfter.toISOString().slice(0, 10)})`);
+} else {
+  const cert = await storeCertificate(accountId, pfx, password);
+  if (!cert.subjectMatchesDocument) {
+    console.warn(`atenção: o titular do certificado não menciona o documento do cliente:\n  ${cert.subject}`);
+  }
+  console.log(`certificado salvo (válido até ${cert.notAfter.toISOString().slice(0, 10)})`);
 }
-console.log(`certificado salvo (válido até ${cert.notAfter.toISOString().slice(0, 10)})`);
 await pool.end();

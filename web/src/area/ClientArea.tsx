@@ -4,16 +4,37 @@ import { useApi } from './useApi'
 import { useSession } from './useSession'
 import './area.css'
 
+type InvoiceStatus =
+  | 'DRAFT'
+  | 'AWAITING_CONFIRMATION'
+  | 'QUEUED'
+  | 'SENT'
+  | 'VERIFYING'
+  | 'ISSUED'
+  | 'REJECTED'
+  | 'CANCELED'
+  | 'REPLACED'
+  | 'DISCARDED'
+
 interface Invoice {
   id: number
   number: string | null
-  status: 'PROCESSING' | 'ISSUED' | 'FAILED'
+  status: InvoiceStatus
   customer_name: string
   customer_document: string
   service_description: string
   amount_cents: number
   error_message: string | null
   created_at: string
+  has_pdf: boolean
+}
+
+interface Limit {
+  year: number
+  limit_cents: number
+  used_cents: number
+  remaining_cents: number
+  percent: number
 }
 
 interface Summary {
@@ -25,14 +46,36 @@ interface Summary {
     issued_amount_cents: number
     month_issued_count: number
     month_issued_amount_cents: number
+    awaiting_confirmation_count: number
   }
+  limit: Limit | null
   recent_invoices: Invoice[]
 }
 
-const STATUS_LABEL: Record<Invoice['status'], string> = {
-  PROCESSING: 'Processando',
+const STATUS_LABEL: Record<InvoiceStatus, string> = {
+  DRAFT: 'Rascunho',
+  AWAITING_CONFIRMATION: 'Aguardando confirmação',
+  QUEUED: 'Na fila',
+  SENT: 'Enviada',
+  VERIFYING: 'Em verificação',
   ISSUED: 'Emitida',
-  FAILED: 'Falhou',
+  REJECTED: 'Rejeitada',
+  CANCELED: 'Cancelada',
+  REPLACED: 'Substituída',
+  DISCARDED: 'Descartada',
+}
+
+const STATUS_TONE: Record<InvoiceStatus, 'issued' | 'processing' | 'failed'> = {
+  DRAFT: 'processing',
+  AWAITING_CONFIRMATION: 'processing',
+  QUEUED: 'processing',
+  SENT: 'processing',
+  VERIFYING: 'processing',
+  ISSUED: 'issued',
+  REJECTED: 'failed',
+  CANCELED: 'failed',
+  REPLACED: 'failed',
+  DISCARDED: 'failed',
 }
 
 function Dashboard({ token, name, onLogout }: { token: string; name: string; onLogout: () => void }) {
@@ -85,9 +128,19 @@ function Dashboard({ token, name, onLogout }: { token: string; name: string; onL
               <strong>{data.totals.processing_count}</strong>
             </div>
             <div className="card">
-              <span>Com falha</span>
+              <span>Rejeitadas</span>
               <strong>{data.totals.failed_count}</strong>
             </div>
+            {data.limit && (
+              <div className="card card--wide">
+                <span>
+                  Limite anual {data.limit.year}: {brl(data.limit.used_cents)} de {brl(data.limit.limit_cents)} (
+                  {data.limit.percent}%)
+                </span>
+                <progress max={100} value={Math.min(data.limit.percent, 100)} />
+                <small>Restam {brl(data.limit.remaining_cents)}</small>
+              </div>
+            )}
           </section>
 
           <h2>Últimas notas</h2>
@@ -112,11 +165,13 @@ function Dashboard({ token, name, onLogout }: { token: string; name: string; onL
                     <td className="truncate">{i.service_description}</td>
                     <td>{brl(i.amount_cents)}</td>
                     <td>
-                      <span className={`badge badge--${i.status.toLowerCase()}`}>{STATUS_LABEL[i.status]}</span>
+                      <span className={`badge badge--${STATUS_TONE[i.status]}`} title={i.error_message ?? undefined}>
+                        {STATUS_LABEL[i.status]}
+                      </span>
                     </td>
                     <td>{formatDateTime(i.created_at)}</td>
                     <td>
-                      {i.status === 'ISSUED' && (
+                      {i.status === 'ISSUED' && i.has_pdf && (
                         <button onClick={() => void openPdf(`/api/client/invoices/${i.id}/pdf`, token)}>PDF</button>
                       )}
                     </td>

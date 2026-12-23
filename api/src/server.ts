@@ -1,6 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
 import { env } from "./config/env.js";
 import { accountsRouter } from "./modules/accounts/routes.js";
 import { adminRouter } from "./modules/admin/routes.js";
@@ -8,7 +8,9 @@ import { authRouter } from "./modules/auth/routes.js";
 import { purgeExpiredSessions } from "./modules/auth/sessions.js";
 import { clientRouter } from "./modules/client/routes.js";
 import { invoicesRouter } from "./modules/invoices/routes.js";
-import { reconcilePendingInvoices } from "./modules/invoices/service.js";
+import { startInvoiceWorker } from "./modules/invoices/worker.js";
+import { fiscalRouter } from "./modules/fiscal/routes.js";
+import { DomainError } from "./lib/errors.js";
 import { whatsappRouter } from "./modules/whatsapp/webhook.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +33,21 @@ app.use("/api/client", clientRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/accounts", accountsRouter);
 app.use("/api/invoices", invoicesRouter);
+app.use("/api", fiscalRouter);
+
+const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  if (err instanceof DomainError) {
+    res.status(err.status).json({ error: err.code, message: err.message });
+    return;
+  }
+  if (err instanceof SyntaxError && "body" in err) {
+    res.status(400).json({ error: "invalid_json", message: "Corpo da requisição não é um JSON válido" });
+    return;
+  }
+  console.error("erro não tratado", err);
+  res.status(500).json({ error: "internal_error" });
+};
+app.use(errorHandler);
 
 app.use(express.static(webDist));
 // Fallback de SPA: qualquer rota que não seja /api, /whatsapp ou /health
@@ -45,9 +62,8 @@ app.listen(env.PORT, () => {
   console.log(`API em http://localhost:${env.PORT}`);
 });
 
-setInterval(() => {
-  reconcilePendingInvoices().catch((err) => console.error("erro no reconciliador", err));
-}, 60_000);
+// Envia, consulta e reenvia as notas na fila (veja invoices/worker.ts)
+startInvoiceWorker();
 
 setInterval(() => {
   purgeExpiredSessions().catch((err) => console.error("erro ao limpar sessões", err));

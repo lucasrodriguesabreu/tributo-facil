@@ -3,7 +3,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { z } from "zod";
 import { pool } from "../../db/pool.js";
 import { adminAuth } from "../../middleware/adminAuth.js";
-import { storeCertificate } from "../nfe/certificate.js";
+import { storeCertificate } from "../fiscal/certificates.js";
 
 const onlyDigits = (s: string) => s.replace(/\D/g, "");
 

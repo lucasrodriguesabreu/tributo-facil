@@ -25,8 +25,18 @@ interface Client {
   active: number
   invoices_total: number
   invoices_issued: number
+  authorization_status: string | null
   issued_amount_cents: number
   last_invoice_at: string | null
+}
+
+const AUTHORIZATION_LABEL: Record<string, string> = {
+  NOT_REQUESTED: 'Não solicitada',
+  AWAITING_CLIENT: 'Aguardando o cliente',
+  AWAITING_CONFIRMATION: 'Aguardando confirmação',
+  ACTIVE: 'Ativa',
+  EXPIRED: 'Vencida',
+  CANCELED: 'Cancelada',
 }
 
 function Dashboard({ token, name, onLogout }: { token: string; name: string; onLogout: () => void }) {
@@ -85,7 +95,7 @@ function Dashboard({ token, name, onLogout }: { token: string; name: string; onL
             <strong>{summary.data.invoices.processing_count}</strong>
           </div>
           <div className="card">
-            <span>Com falha</span>
+            <span>Rejeitadas</span>
             <strong>{summary.data.invoices.failed_count}</strong>
           </div>
         </section>
@@ -103,6 +113,7 @@ function Dashboard({ token, name, onLogout }: { token: string; name: string; onL
               <th>Notas</th>
               <th>Valor emitido</th>
               <th>Última nota</th>
+              <th>Autorização Receita</th>
               <th>Situação</th>
             </tr>
           </thead>
@@ -119,6 +130,7 @@ function Dashboard({ token, name, onLogout }: { token: string; name: string; onL
                 </td>
                 <td>{brl(c.issued_amount_cents)}</td>
                 <td>{formatDateTime(c.last_invoice_at)}</td>
+                <td>{AUTHORIZATION_LABEL[c.authorization_status ?? 'NOT_REQUESTED'] ?? c.authorization_status}</td>
                 <td>
                   <span className={`badge badge--${c.active ? 'issued' : 'failed'}`}>
                     {c.active ? 'Ativo' : 'Inativo'}
@@ -128,7 +140,7 @@ function Dashboard({ token, name, onLogout }: { token: string; name: string; onL
             ))}
             {clients.data?.length === 0 && (
               <tr>
-                <td colSpan={8} className="muted">
+                <td colSpan={9} className="muted">
                   Nenhum cliente cadastrado.
                 </td>
               </tr>

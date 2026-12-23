@@ -80,3 +80,49 @@ export async function loadCertificate(accountId: number): Promise<Certificate> {
   if (cert.notAfter < new Date()) throw new Error("Certificado digital do cliente expirado");
   return cert;
 }
+
+const DUMMY_CERT_NOTE = "certificado não utilizado pelo emissor de desenvolvimento";
+
+// Usado apenas por emissores que não assinam nada (mock)
+export const noCertificate = (): Certificate => ({
+  keyPem: "",
+  certPem: "",
+  notAfter: new Date(8.64e15),
+  subject: DUMMY_CERT_NOTE,
+});
+
+// e-CNPJ A1 da plataforma: assina as DPS em nome dos clientes que concederam procuração
+export async function storePlatformCertificate(pfx: Buffer, password: string) {
+  const cert = parsePfx(pfx, password);
+  if (cert.notAfter < new Date()) throw new Error(`Certificado expirado em ${cert.notAfter.toISOString()}`);
+
+  await pool.query(
+    `INSERT INTO platform_certificate (id, pfx_enc, password_enc, subject, not_after)
+     VALUES (1, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE pfx_enc = VALUES(pfx_enc), password_enc = VALUES(password_enc),
+       subject = VALUES(subject), not_after = VALUES(not_after)`,
+    [encrypt(pfx), encrypt(Buffer.from(password, "utf8")), cert.subject.slice(0, 500), cert.notAfter],
+  );
+  return cert;
+}
+
+export async function loadPlatformCertificate(): Promise<Certificate | null> {
+  const [rows] = await pool.query<RowDataPacket[]>("SELECT pfx_enc, password_enc FROM platform_certificate WHERE id = 1");
+  const row = rows[0];
+  if (!row) return null;
+  const cert = parsePfx(decrypt(row.pfx_enc as Buffer), decrypt(row.password_enc as Buffer).toString("utf8"));
+  if (cert.notAfter < new Date()) throw new Error("Certificado digital da plataforma expirado");
+  return cert;
+}
+
+export async function platformCertificateStatus() {
+  const [rows] = await pool.query<RowDataPacket[]>("SELECT subject, not_after FROM platform_certificate WHERE id = 1");
+  const row = rows[0];
+  if (!row) return null;
+  const notAfter = new Date(row.not_after as string);
+  return {
+    subject: row.subject as string,
+    valid_until: notAfter.toISOString(),
+    days_left: Math.floor((notAfter.getTime() - Date.now()) / 86_400_000),
+  };
+}

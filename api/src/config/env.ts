@@ -18,7 +18,13 @@ const schema = z.object({
     .transform((v) => v === "true"),
   NFE_PROVIDER: z.enum(["mock", "nfse_nacional"]).default("mock"),
   NFSE_ENV: z.enum(["producao_restrita", "producao"]).default("producao_restrita"),
-  CERT_ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, "deve ter 64 caracteres hexadecimais").optional(),
+  // Sobrescrevem os endereços padrão da Sefin Nacional e do ADN
+  NFSE_SEFIN_URL: z.url().optional(),
+  NFSE_ADN_URL: z.url().optional(),
+  CERT_ENCRYPTION_KEY: z
+    .union([z.string().regex(/^[0-9a-fA-F]{64}$/, "deve ter 64 caracteres hexadecimais"), z.literal("")])
+    .optional()
+    .transform((v) => v || undefined),
   STORAGE_DIR: z.string().default("./storage"),
 });
 
